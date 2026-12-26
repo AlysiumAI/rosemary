@@ -1,0 +1,4 @@
+interface:
+  display_name: "Install Rosemary"
+  short_description: "Add and verify conversation memory in a Node.js chat"
+  default_prompt: "Use $install-rosemary to add Rosemary to my existing chat with my current model and database, then prove it can retrieve an older message."

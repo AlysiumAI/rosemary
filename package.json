@@ -1,0 +1,102 @@
+{
+  "name": "@alysium/rosemary",
+  "version": "1.0.0",
+  "description": "Keep long AI chats within the model context window with recent messages, a rolling summary and search over your existing database.",
+  "license": "Apache-2.0",
+  "author": "Alysium Inc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlysiumAI/rosemary.git"
+  },
+  "homepage": "https://github.com/AlysiumAI/rosemary#readme",
+  "bugs": {
+    "url": "https://github.com/AlysiumAI/rosemary/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "keywords": [
+    "ai",
+    "ai-sdk",
+    "llm",
+    "chat",
+    "memory",
+    "context-window",
+    "compaction",
+    "summarization"
+  ],
+  "files": [
+    "src",
+    "adapters",
+    "examples",
+    "skills/install-rosemary",
+    "CHANGELOG.md",
+    "VERSIONING.md",
+    "docs/README.md",
+    "docs/ai-sdk.md",
+    "docs/api-reference.md",
+    "docs/compaction.md",
+    "docs/comparisons.md",
+    "docs/events-and-metrics.md",
+    "docs/getting-started.md",
+    "docs/how-it-works.md",
+    "docs/install-with-ai.md",
+    "docs/limits.md",
+    "docs/low-level-apis.md",
+    "docs/metrics",
+    "docs/model-facts.md",
+    "docs/performance.md",
+    "docs/search.md",
+    "docs/settings.md",
+    "docs/testing.md",
+    "docs/token-counting.md"
+  ],
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
+    },
+    "./anthropic": {
+      "types": "./adapters/anthropic/index.d.mts",
+      "default": "./adapters/anthropic/answer.mjs"
+    },
+    "./core": {
+      "types": "./src/core.d.mts",
+      "default": "./src/core.mjs"
+    },
+    "./posthog": {
+      "types": "./adapters/posthog/index.d.mts",
+      "default": "./adapters/posthog/capture.mjs"
+    },
+    "./records": {
+      "types": "./src/records.d.mts",
+      "default": "./src/records.mjs"
+    },
+    "./recall": {
+      "types": "./src/recall.d.mts",
+      "default": "./src/recall.mjs"
+    },
+    "./models": {
+      "types": "./src/models.d.mts",
+      "default": "./src/models.mjs"
+    },
+    "./testing": {
+      "types": "./src/testing.d.mts",
+      "default": "./src/testing.mjs"
+    }
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.0.0 || ^24.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/standalone.test.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "7.0.2"
+  }
+}

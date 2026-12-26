@@ -1,0 +1,114 @@
+name: Rosemary npm release
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Verify the release or publish it to npm as latest
+        type: choice
+        options: [verify, publish]
+        default: verify
+        required: true
+      version:
+        description: Stable release version without the v prefix
+        type: string
+        required: true
+      sha256:
+        description: Lowercase SHA-256 of the approved release tarball
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rosemary-npm-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  SHA256: ${{ inputs.sha256 }}
+
+jobs:
+  verify:
+    if: github.repository == 'AlysiumAI/rosemary' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/verify-npm-release.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Download the versioned GitHub release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SHA256" =~ ^[a-f0-9]{64}$ ]]
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "alysium-rosemary-$VERSION.tgz" --output "$RUNNER_TEMP/rosemary.tgz"
+      - name: Check the exact archive and rehearse offline
+        shell: bash
+        run: |
+          node scripts/verify-npm-release.mjs "$RUNNER_TEMP/rosemary.tgz" "$VERSION" "$SHA256"
+          cd "$RUNNER_TEMP"
+          npm publish ./rosemary.tgz --access public --tag latest --ignore-scripts --offline --dry-run
+
+  publish:
+    needs: verify
+    if: inputs.operation == 'publish' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Require the checksum approved in the npm environment
+        env:
+          APPROVED: ${{ vars.ROSEMARY_APPROVED_SHA256 }}
+        shell: bash
+        run: |
+          if [[ -z "$APPROVED" || "$SHA256" != "$APPROVED" ]]; then
+            echo "::error::This archive has no matching release approval."
+            exit 1
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      # No checkout or build in the job that can authenticate to npm.
+      - name: Fetch the asset again and reject any change since verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "alysium-rosemary-$VERSION.tgz" --output rosemary.tgz
+          printf '%s  rosemary.tgz\n' "$SHA256" | sha256sum --check --strict
+      - name: Publish an existing package through npm trusted publishing
+        shell: bash
+        env:
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: |
+          # Only advance an existing stable release. A maintainer handles the first publication.
+          latest="$(npm view @alysium/rosemary dist-tags.latest --prefer-online)"
+          [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$latest" != "$VERSION" ]]
+          printf '%s\n' "$latest" "$VERSION" | sort -V -C
+          npm publish ./rosemary.tgz --access public --tag latest --ignore-scripts --provenance=false
+          expected="sha512-$(openssl dgst -sha512 -binary rosemary.tgz | openssl base64 -A)"
+          # Allow registry propagation. Never repeat the publish on a failed readback.
+          for delay in 0 5 15 30; do
+            sleep "$delay"
+            if actual="$(npm view "@alysium/rosemary@$VERSION" dist.integrity --prefer-online --fetch-retries=0)" && [[ "$actual" == "$expected" ]]; then
+              exit 0
+            fi
+          done
+          echo "::error::Check the published version manually. Registry integrity could not be confirmed."
+          exit 1

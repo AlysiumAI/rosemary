@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node scripts/check-clean-install.mjs
+      - name: Run the AI SDK guide with versions 6 and 7
+        if: matrix.node != 20
+        shell: bash
+        run: |
+          for major in 6 7; do
+            app=$(mktemp -d)
+            cd "$app"
+            npm init -y >/dev/null
+            npm install --ignore-scripts --no-audit --no-fund "ai@$major"
+            mkdir -p node_modules/@alysium
+            ln -s "$GITHUB_WORKSPACE" node_modules/@alysium/rosemary
+            cp "$GITHUB_WORKSPACE/.github/workflows/fixtures/quickstart-model.mjs" .
+            heading='Quickstart'
+            if [ "$major" = 6 ]; then heading='Use AI SDK 6'; fi
+            awk -v heading="## $heading" '
+              $0 == heading { section = 1 }
+              section && /^```js$/ { code = 1; next }
+              code && /^```$/ { exit }
+              code { print }
+            ' "$GITHUB_WORKSPACE/docs/ai-sdk.md" > quickstart.mjs
+            replies=$(node --import "$GITHUB_WORKSPACE/test/fixtures/offline-gateway-fetch.mjs" --import ./quickstart-model.mjs quickstart.mjs)
+            printf '%s\n' "$replies"
+            test "$replies" = $'Reply to 1 message(s)\nReply to 3 message(s)'
+          done
